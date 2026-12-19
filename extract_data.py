@@ -1,9 +1,20 @@
+
 import requests
 import csv
+import os
+from dotenv import load_dotenv
+
+# Load environment variables from .env
+load_dotenv()
 
 # 1. API SETTINGS
 
-url = "https://world.openfoodfacts.org/api/v2/search"
+url = os.getenv("API_URL")
+
+# Check if API URL exists in .env
+if not url:
+    print("API_URL not found in .env file!")
+    raise SystemExit(1)
 
 headers = {
     "User-Agent": "NutriScan/1.0 (nutriscan-project@example.com)"
