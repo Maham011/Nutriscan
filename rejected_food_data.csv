@@ -1,0 +1,4 @@
+﻿product_code,product_name,brand,category,energy_kcal,sugars_g,proteins_g,carbohydrates_g,fat_g,saturated_fat_g,salt_g,ingredients,nutrition_grade,validation_error
+6111246721278,,Original,Cream cheeses,257.0,0.0,10.0,3.1,18.0,0.0,0.0,"Lait de Vache pasteurisé, Crème fraiche pasteurisée ferments lactiques, Présure,Sel.",a,product_name: Input should be a valid string
+6111032009665,Semi-skimmed milk,Salim,"Cheeses, Semi-skimmed milks, Fresh milks, Organic",45.0,0.0,0.0,482.5,1.5,1.0,0.0,حليب نصف دسم، 15 غ/ل من المواد الدسمة,c,carbohydrates_g: Input should be less than or equal to 100
+6111128000460,,aïn Saiss,Natural mineral waters,,,,,,,0.002,eau,a,product_name: Input should be a valid string
