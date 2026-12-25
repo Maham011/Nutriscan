@@ -1,0 +1,8 @@
+,Products with value,Mean,Median,Minimum,Maximum
+energy_kcal,81.0,295.45,298.0,0.0,675.0
+sugars_g,79.0,9.06,4.7,0.0,56.3
+proteins_g,81.0,7.1,7.3,0.0,28.0
+carbohydrates_g,81.0,26.61,13.0,0.0,79.0
+fat_g,81.0,17.14,8.3,0.0,75.0
+saturated_fat_g,79.0,5.67,1.8,0.0,34.0
+salt_g,81.0,1.94,0.15,0.0,99.0

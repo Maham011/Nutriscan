@@ -1,0 +1,10 @@
+food_group,products,avg_sugar_g,avg_calories_kcal,avg_protein_g
+Spreads,11,21.4,572.5,11.8
+Biscuits,10,18.2,424.8,7.1
+Chocolate,4,16.2,574.0,10.9
+Cereals,6,13.1,392.2,9.8
+Breads,11,4.0,314.7,9.6
+Dairy,21,3.9,140.0,6.2
+Drinks,5,3.7,23.8,0.3
+Other,7,2.9,369.5,5.7
+Waters,10,0.0,0.0,0.0
