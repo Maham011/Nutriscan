@@ -1,23 +1,14 @@
+import csv
+import time
 
 import requests
-import csv
-import os
-from dotenv import load_dotenv
 
-# Load environment variables from .env
-load_dotenv()
+from config import settings
 
 # 1. API SETTINGS
 
-url = os.getenv("API_URL")
-
-# Check if API URL exists in .env
-if not url:
-    print("API_URL not found in .env file!")
-    raise SystemExit(1)
-
 headers = {
-    "User-Agent": "NutriScan/1.0 (nutriscan-project@example.com)"
+    "User-Agent": f"NutriScan/1.0 ({settings.contact_email})"
 }
 
 # Fields that we want from the API
@@ -32,23 +23,36 @@ params = {
 
 # 2. SEND REQUEST TO THE API
 
+MAX_TRIES = 4
+RETRY_CODES = {429, 500, 502, 503, 504}   # "busy" or "server problem"
+
+
+def fetch_products():
+    """Call the API. If the server is busy, wait and try again."""
+    for attempt in range(1, MAX_TRIES + 1):
+        response = requests.get(
+            settings.api_url,
+            headers=headers,
+            params=params,
+            timeout=30
+        )
+        print("Attempt", attempt, "-> status code", response.status_code)
+
+        if response.status_code in RETRY_CODES and attempt < MAX_TRIES:
+            wait = 2 ** attempt               # 2, 4, 8 seconds
+            print("Server busy. Waiting", wait, "seconds...")
+            time.sleep(wait)
+            continue
+
+        # Any other 4xx/5xx code (or the last failed try) becomes an error
+        response.raise_for_status()
+
+        # Convert JSON response into Python data, return the product list
+        return response.json().get("products", [])
+
+
 try:
-    response = requests.get(
-        url,
-        headers=headers,
-        params=params,
-        timeout=30
-    )
-
-    # Check whether the request was successful
-    response.raise_for_status()
-
-    # Convert JSON response into Python data
-    data = response.json()
-
-    # Get the list of products
-    products = data.get("products", [])
-
+    products = fetch_products()
     print("Products received:", len(products))
 
 except requests.RequestException as error:
