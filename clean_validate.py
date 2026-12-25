@@ -21,6 +21,8 @@ class FoodProduct(BaseModel):
 
 # ---------- Load ----------
 df = pd.read_csv("raw_food_data.csv", dtype={"product_code": str}, encoding="utf-8-sig")
+rows_in = len(df)
+print("Rows in (raw):", rows_in)
 
 # ---------- Standardize column names ----------
 df.columns = df.columns.str.strip().str.lower().str.replace(" ", "_", regex=False)
@@ -111,6 +113,7 @@ for _, row in df.iterrows():
 
 df = pd.DataFrame(kept_rows).sort_index()
 df = df.drop(columns=["name_key", "brand_key", "filled"])
+print("Duplicates removed:", rows_in - len(df))
 
 # ---------- Validate with Pydantic ----------
 valid_records = []
@@ -131,3 +134,8 @@ pd.DataFrame(valid_records).to_csv("cleaned_food_data.csv", index=False, encodin
 
 if rejected_records:
     pd.DataFrame(rejected_records).to_csv("rejected_food_data.csv", index=False, encoding="utf-8-sig")
+
+print("Rejected by Pydantic:", len(rejected_records))
+for record in rejected_records:
+    print("  ", record["product_code"], "->", record["validation_error"])
+print("Rows out (clean):", len(valid_records))
