@@ -38,7 +38,8 @@ class FoodProduct(Base):
     nutrition_grade = Column(String)
 
 
-# Create the table in the database (does nothing if it already exists)
+# Start from an empty table every time, so the database always matches the CSV
+Base.metadata.drop_all(engine)
 Base.metadata.create_all(engine)
 
 print("Database and table created: nutriscan.db -> food_products")
