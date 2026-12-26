@@ -1,3 +1,4 @@
+# NutriScan database setup: loads cleaned food data into SQLite and runs basic SQL queries
 import pandas as pd
 from sqlalchemy import create_engine, Column, String, Float, text
 from sqlalchemy.orm import declarative_base, Session
