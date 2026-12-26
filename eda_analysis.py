@@ -6,30 +6,33 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 # SETTINGS
+DATABASE = "nutriscan.db"
 CSV_FILE = "cleaned_food_data.csv"
-DATABASE_FILE = "nutriscan.db"
-OUTPUT_FOLDER = "eda_outputs"
-NUTRIENTS = ["energy_kcal", "sugars_g", "proteins_g", "carbohydrates_g",
-             "fat_g", "saturated_fat_g", "salt_g"]
+OUTPUT = "eda_outputs"
+os.makedirs(OUTPUT, exist_ok=True)
+
+NUTRIENTS = ["energy_kcal", "sugars_g", "proteins_g",
+             "carbohydrates_g", "fat_g", "saturated_fat_g", "salt_g"]
 BLUE = "#2a78d6"
-GREY = "#52514e"
 
-os.makedirs(OUTPUT_FOLDER, exist_ok=True)
-
-# 1. LOAD DATA
-if os.path.exists(DATABASE_FILE):
-    with sqlite3.connect(DATABASE_FILE) as conn:
-        df = pd.read_sql("SELECT * FROM food_products", conn)
+# 1. LOAD THE CLEANED DATA
+# Use the database if it exists; otherwise read the cleaned CSV.
+if os.path.exists(DATABASE):
+    with sqlite3.connect(DATABASE) as connection:
+        df = pd.read_sql("SELECT * FROM food_products", connection)
 else:
-    df = pd.read_csv(CSV_FILE, dtype={"product_code": str}, encoding="utf-8-sig")
+    df = pd.read_csv(CSV_FILE, dtype={"product_code": str},
+                     encoding="utf-8-sig")
 
-print("Products:", len(df))
+print("Total products:", len(df))
 print(df[["product_name", "brand", "energy_kcal", "sugars_g"]].head())
 
-# 2. FOOD GROUPS
-RULES = {
+# 2. PUT PRODUCTS INTO FOOD GROUPS
+# A product is assigned a group when its category contains one of these words.
+groups = {
     "Waters": ["water"],
-    "Dairy": ["cheese", "cheddar", "fromage", "yogurt", "skyr", "kefir", "milk", "dairy"],
+    "Dairy": ["cheese", "cheddar", "fromage", "yogurt", "skyr",
+              "kefir", "milk", "dairy"],
     "Biscuits": ["biscuit", "wafer", "cracker"],
     "Breads": ["bread", "rusk", "brioche", "pain"],
     "Cereals": ["cereal", "muesli", "oat"],
@@ -38,138 +41,146 @@ RULES = {
     "Drinks": ["beverage", "drink", "juice", "cola"]
 }
 
-def get_food_group(category):
+def find_group(category):
     if pd.isna(category):
         return "Other"
-    category = category.lower()
-    for group, words in RULES.items():
-        if any(word in category for word in words):
-            return group
+    for group in groups:
+        for word in groups[group]:
+            if word in category.lower():
+                return group
     return "Other"
 
-df["food_group"] = df["category"].apply(get_food_group)
-print("\nFood groups:\n", df["food_group"].value_counts())
+df["food_group"] = df["category"].apply(find_group)
+print("\nProducts in each group:\n", df["food_group"].value_counts())
 
 # 3. DESCRIPTIVE STATISTICS
-stats = df[NUTRIENTS].agg(["count", "mean", "median", "min", "max"]).T.round(2)
+# These numbers summarize each nutrient across all products.
+stats = df[NUTRIENTS].agg(["count", "mean", "median", "min", "max"]).T
+stats = stats.round(2)
 stats.columns = ["Products with value", "Mean", "Median", "Minimum", "Maximum"]
-print("\nStatistics:\n", stats)
-stats.to_csv(f"{OUTPUT_FOLDER}/descriptive_statistics.csv")
+print("\nNutrient statistics:\n", stats)
+stats.to_csv(OUTPUT + "/descriptive_statistics.csv")
 
-# 4. FOOD GROUP AVERAGES
-by_group = df.groupby("food_group").agg(
-    products=("product_name", "count"),
-    avg_sugar_g=("sugars_g", "mean"),
-    avg_calories_kcal=("energy_kcal", "mean"),
-    avg_protein_g=("proteins_g", "mean")
-).round(1).sort_values("avg_sugar_g", ascending=False)
+# 4. COMPARE FOOD GROUPS
+# Calculate the average sugar, calories and protein for each group.
+averages = df.groupby("food_group").agg({
+    "product_name": "count",
+    "sugars_g": "mean",
+    "energy_kcal": "mean",
+    "proteins_g": "mean"
+}).round(1)
+averages.columns = ["products", "avg_sugar_g",
+                    "avg_calories_kcal", "avg_protein_g"]
+averages = averages.sort_values("avg_sugar_g", ascending=False)
+print("\nAverage nutrition by food group:\n", averages)
+averages.to_csv(OUTPUT + "/averages_by_food_group.csv")
 
-print("\nFood group averages:\n", by_group)
-by_group.to_csv(f"{OUTPUT_FOLDER}/averages_by_food_group.csv")
-
-# 5. CORRELATION
+# 5. EDA QUESTION 1: Are sugar and calories related?
 correlation = df["sugars_g"].corr(df["energy_kcal"])
-print("\nSugar-calorie correlation:", round(correlation, 2))
+print("\nQuestion 1: Are sugar and calories related?")
+print("Correlation:", round(correlation, 2))
 if correlation > 0.7:
-    print("Strong positive relation.")
+    print("Answer: They have a strong positive relationship.")
 elif correlation > 0.3:
-    print("Moderate positive relation.")
+    print("Answer: They have a moderate positive relationship.")
+elif correlation < -0.3:
+    print("Answer: They have a negative relationship.")
 else:
-    print("Weak relation.")
+    print("Answer: Their relationship is weak.")
 
-# 6. TOP 5 PRODUCTS
-top_tables = []
+# 6. FIND THE FIVE HIGHEST PRODUCTS FOR SELECTED NUTRIENTS
+top_products = []
 for nutrient in ["sugars_g", "energy_kcal", "fat_g", "salt_g", "proteins_g"]:
-    top = df.nlargest(5, nutrient)[["product_name", "food_group", nutrient]]
-    print("\nTop 5", nutrient, ":\n", top.to_string(index=False))
+    top = df.nlargest(5, nutrient)
+    top = top[["product_name", "food_group", nutrient]]
+    print("\nTop 5 for", nutrient, ":\n", top.to_string(index=False))
     top = top.rename(columns={nutrient: "value"})
-    top.insert(0, "nutrient", nutrient)
-    top_tables.append(top)
+    top["nutrient"] = nutrient
+    top_products.append(top[["nutrient", "product_name", "food_group", "value"]])
 
-pd.concat(top_tables).to_csv(f"{OUTPUT_FOLDER}/top_products.csv", index=False)
+pd.concat(top_products).to_csv(OUTPUT + "/top_products.csv", index=False)
 
-# 7. MISSING VALUES
+# 7. CHECK MISSING NUTRITION VALUES
 missing = df[NUTRIENTS].isna().sum().sort_values(ascending=False)
 missing_table = pd.DataFrame({
     "missing_products": missing,
     "missing_percent": (missing / len(df) * 100).round(1)
 })
-print("\nMissing values:\n", missing_table)
-missing_table.to_csv(f"{OUTPUT_FOLDER}/missing_values.csv")
-print("Products with missing nutrients:", df[NUTRIENTS].isna().any(axis=1).sum())
-print("Products without nutrition grade:", df["nutrition_grade"].isna().sum())
+print("\nMissing nutrition values:\n", missing_table)
+missing_table.to_csv(OUTPUT + "/missing_values.csv")
+print("Products missing at least one nutrient:",
+      df[NUTRIENTS].isna().any(axis=1).sum())
+print("Products without a nutrition grade:",
+      df["nutrition_grade"].isna().sum())
 
-# 8. GRAPH FUNCTIONS
-def style_graph(ax, title, xlabel, ylabel):
-    ax.set_title(title, fontsize=14, fontweight="bold", loc="left", pad=12)
-    ax.set_xlabel(xlabel, color=GREY)
-    ax.set_ylabel(ylabel, color=GREY)
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    ax.tick_params(colors=GREY)
-    ax.grid(axis="y", color="#e5e5e5")
-    ax.set_axisbelow(True)
+# 8. GRAPH 1: AVERAGE SUGAR BY FOOD GROUP (BAR CHART)
+sugar = averages["avg_sugar_g"].sort_values(ascending=False)
+fig, ax = plt.subplots(figsize=(9, 5))  # figure and axes
+ax.bar(sugar.index, sugar.values, color=BLUE)
+ax.set_title("1. Average sugar by food group")
+ax.set_xlabel("Food group")
+ax.set_ylabel("Average sugar (g per 100 g)")
+ax.tick_params(axis="x", rotation=30)
+ax.grid(axis="y")
+fig.tight_layout()
+fig.savefig(OUTPUT + "/1_avg_sugar_by_group.png", dpi=150)
+plt.close(fig)
 
-def save_graph(fig, name):
-    fig.tight_layout()
-    fig.savefig(f"{OUTPUT_FOLDER}/{name}", dpi=150)
-    plt.close(fig)
+# 9. GRAPH 2: AVERAGE CALORIES BY FOOD GROUP (BAR CHART)
+calories = averages["avg_calories_kcal"].sort_values(ascending=False)
+fig, ax = plt.subplots(figsize=(9, 5))
+ax.bar(calories.index, calories.values, color=BLUE)
+ax.set_title("2. Average calories by food group")
+ax.set_xlabel("Food group")
+ax.set_ylabel("Average energy (kcal per 100 g)")
+ax.tick_params(axis="x", rotation=30)
+ax.grid(axis="y")
+fig.tight_layout()
+fig.savefig(OUTPUT + "/2_avg_calories_by_group.png", dpi=150)
+plt.close(fig)
 
-def add_numbers(ax, bars):
-    for bar in bars:
-        h = bar.get_height()
-        ax.text(bar.get_x() + bar.get_width()/2, h, f"{h:.0f}",
-                ha="center", va="bottom", fontsize=9, color=GREY)
-
-# 9. AVERAGE SUGAR AND CALORIES GRAPHS
-graphs = [
-    ("avg_sugar_g", "1. Average sugar by food group", "Average sugar (g per 100 g)", "1_avg_sugar_by_group.png"),
-    ("avg_calories_kcal", "2. Average calories by food group", "Average energy (kcal per 100 g)", "2_avg_calories_by_group.png")
-]
-
-for column, title, ylabel, filename in graphs:
-    values = by_group[column].sort_values(ascending=False)
-    fig, ax = plt.subplots(figsize=(9, 5))
-    bars = ax.bar(values.index, values.values, color=BLUE, width=0.6)
-    add_numbers(ax, bars)
-    style_graph(ax, title, "Food group", ylabel)
-    plt.xticks(rotation=30, ha="right")
-    save_graph(fig, filename)
-
-# 10. SUGAR DISTRIBUTION
+# 10. GRAPH 3: HOW SUGAR VALUES ARE DISTRIBUTED (HISTOGRAM)
 fig, ax = plt.subplots(figsize=(9, 5))
 ax.hist(df["sugars_g"].dropna(), bins=range(0, 65, 5),
-        color=BLUE, edgecolor="white", linewidth=2)
-style_graph(ax, "3. Distribution of sugar content",
-            "Sugar (g per 100 g)", "Number of products")
-save_graph(fig, "3_sugar_distribution.png")
+        color=BLUE, edgecolor="white")
+ax.set_title("3. Distribution of sugar content")
+ax.set_xlabel("Sugar (g per 100 g)")
+ax.set_ylabel("Number of products")
+ax.grid(axis="y")
+fig.tight_layout()
+fig.savefig(OUTPUT + "/3_sugar_distribution.png", dpi=150)
+plt.close(fig)
 
-# 11. SUGAR VS CALORIES
-both = df.dropna(subset=["sugars_g", "energy_kcal"])
+# 11. GRAPH 4: SUGAR COMPARED WITH CALORIES (SCATTER PLOT)
+valid = df.dropna(subset=["sugars_g", "energy_kcal"])
 fig, ax = plt.subplots(figsize=(9, 6))
-ax.scatter(both["sugars_g"], both["energy_kcal"], s=50, color=BLUE,
-           alpha=0.8, edgecolors="white", linewidths=1.5)
-style_graph(ax, f"4. Sugar vs calories (r = {correlation:.2f})",
-            "Sugar (g per 100 g)", "Energy (kcal per 100 g)")
-ax.grid(axis="x", color="#e5e5e5")
+ax.scatter(valid["sugars_g"], valid["energy_kcal"], color=BLUE)
+ax.set_title("4. Sugar vs calories (r = " + str(round(correlation, 2)) + ")")
+ax.set_xlabel("Sugar (g per 100 g)")
+ax.set_ylabel("Energy (kcal per 100 g)")
+ax.grid()
+fig.tight_layout()
+fig.savefig(OUTPUT + "/4_sugar_vs_calories.png", dpi=150)
+plt.close(fig)
 
-for name in ["Nutella", "Coca-Cola Original Taste", "Menguy's Peanut 100%"]:
-    row = both[both["product_name"] == name]
-    if not row.empty:
-        ax.annotate(name, (row["sugars_g"].iloc[0], row["energy_kcal"].iloc[0]),
-                    xytext=(8, 4), textcoords="offset points",
-                    fontsize=9, color=GREY)
-save_graph(fig, "4_sugar_vs_calories.png")
-
-# 12. MISSING VALUES GRAPH
+# 12. GRAPH 5: PRODUCTS WITH MISSING NUTRIENT VALUES (BAR CHART)
 fig, ax = plt.subplots(figsize=(9, 5))
-bars = ax.bar(missing.index, missing.values, color=BLUE, width=0.6)
-add_numbers(ax, bars)
-style_graph(ax, "5. Products with missing nutrition information",
-            "Nutrient", "Number of products with no value")
-ax.set_ylim(0, max(missing.max() + 1, 5))
-ax.yaxis.get_major_locator().set_params(integer=True)
-plt.xticks(rotation=30, ha="right")
-save_graph(fig, "5_missing_values.png")
+ax.bar(missing.index, missing.values, color=BLUE)
+ax.set_title("5. Products with missing nutrition information")
+ax.set_xlabel("Nutrient")
+ax.set_ylabel("Number of products with no value")
+ax.tick_params(axis="x", rotation=30)
+ax.grid(axis="y")
+fig.tight_layout()
+fig.savefig(OUTPUT + "/5_missing_values.png", dpi=150)
+plt.close(fig)
 
-print("\nEDA finished! Check the", OUTPUT_FOLDER, "folder.")
+# 13. A SECOND EDA QUESTION, ANSWERED WITH PANDAS
+# Which food group has the highest average sugar?
+highest_sugar_group = averages["avg_sugar_g"].idxmax()
+highest_sugar_value = averages["avg_sugar_g"].max()
+print("\nQuestion 2: Which food group has the highest average sugar?")
+print("Answer:", highest_sugar_group,
+      "with", highest_sugar_value, "g per 100 g on average.")
+
+print("\nEDA complete. Tables and five graphs are saved in", OUTPUT)
